@@ -1,20 +1,17 @@
-import { initializeApp } from "firebase/app";
+import { getApp, getApps, initializeApp } from "firebase/app";
 import { getFirestore } from "firebase/firestore";
 import { getAuth } from "firebase/auth";
 
-// Firebase config
 const firebaseConfig = {
-  apiKey: "AIzaSyAY_7DL3rfPPvS8RKr52RJeQ443cm12zPs",
-  authDomain: "miu-lms.firebaseapp.com",
-  projectId: "miu-lms",
-  storageBucket: "miu-lms.firebasestorage.app",
-  messagingSenderId: "272166866124",
-  appId: "1:272166866124:web:1cd7ee419684c4289a0669"
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
+  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID
 };
 
-// Initialize Firebase
-const app = initializeApp(firebaseConfig);
-
+const app = getApps().length === 0  ? initializeApp(firebaseConfig) : getApp();
 const db = getFirestore(app);
 const auth = getAuth(app);
 

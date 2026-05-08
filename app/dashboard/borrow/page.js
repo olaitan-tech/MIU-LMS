@@ -59,14 +59,14 @@ export default function BorrowPage() {
         const userSnap = await transaction.get(userRef);
         const bookSnap = await transaction.get(bookRef);
 
-        if (!userSnap.exists()) throw "User profile missing";
-        if (!bookSnap.exists()) throw "Book not found";
+        if (!userSnap.exists()) throw new Error("User profile missing");
+        if (!bookSnap.exists()) throw new Error("Book not found");
 
         const userData = userSnap.data();
         const bookData = bookSnap.data();
 
         if ((bookData.availableCopies || 0) <= 0) {
-          throw "Book not available";
+          throw new Error("Book not available");
         }
 
         // 🔍 GET USER RECORDS
@@ -76,38 +76,54 @@ export default function BorrowPage() {
         );
 
         const snap = await getDocs(borrowQuery);
-        const records = snap.docs.map((d) => d.data());
+        const records = snap.docs.map((d) => ({
+          id: d.id,
+          ...d.data()
+        }));
 
         let totalFine = 0;
         let hasOverdue = false;
+
+        const updates = [];
 
         records.forEach((r) => {
           const fine = calculateFine(r.dueDate, r.fineCleared);
           totalFine += fine;
 
-          const due = r.dueDate?.toDate?.() || new Date(r.dueDate);
+          // ✅ AUTO OVERDUE UPDATE
+          if (
+            fine > 0 &&
+            r.status === "borrowed"
+          ) {
+            const ref = doc(db, "borrowRecords", r.id);
+            updates.push({ ref });
+            hasOverdue = true;
+          }
 
           if (
-            due &&
-            new Date() > due &&
-            !r.fineCleared &&
+            fine > 0 &&
             (r.status === "borrowed" || r.status === "overdue")
           ) {
             hasOverdue = true;
           }
         });
 
-        if (hasOverdue) throw "Overdue books exist";
-        if (totalFine > 0) throw `Pay fine: ₦${totalFine}`;
+        // 🔥 APPLY OVERDUE STATUS UPDATE
+        updates.forEach(({ ref }) => {
+          transaction.update(ref, { status: "overdue" });
+        });
+
+        if (hasOverdue) throw new Error("Overdue books exist");
+        if (totalFine > 0) throw new Error(`Pay fine: ₦${totalFine}`);
 
         const active = records.filter(r => r.status === "borrowed");
 
         if (active.some(r => r.bookId === book.id)) {
-          throw "Already borrowed";
+          throw new Error("Already borrowed");
         }
 
         if (active.length >= 3) {
-          throw "Max 3 books allowed";
+          throw new Error("Max 3 books allowed");
         }
 
         // 📅 Due date
@@ -122,7 +138,7 @@ export default function BorrowPage() {
           userName: userData.fullName || "Unknown",
           bookId: book.id,
           bookTitle: bookData.title || "Unknown Book",
-          borrowDate: new Date(), // safer than serverTimestamp in transaction
+          borrowDate: new Date(),
           dueDate,
           status: "borrowed",
           fineCleared: false
@@ -146,7 +162,7 @@ export default function BorrowPage() {
 
     } catch (err) {
       console.error("BORROW ERROR:", err);
-      toast.error(err.toString());
+      toast.error(err.message || "Borrow failed");
     }
   };
 
